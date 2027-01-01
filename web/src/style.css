@@ -7,9 +7,46 @@
   text-decoration: none;
   justify-content: center;
 }
+.district-back {
+  min-width: 0;
+  max-width: 23vw;
+  padding: 5px 8px;
+  border: 1px solid #7356a4;
+  border-radius: 6px;
+  color: #d5c6ff;
+}
+.district-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.district-status {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--bar) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 8px 5px 14px;
+}
+@media (max-width: 600px) {
+  header:has(.district-back) .repo {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
-  header .downloadDemo { width: auto; padding: 0 7px; font-size: 10px; }
-  header .repo:disabled { display: none; }
+  header .downloadDemo {
+    width: auto;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  header .repo:disabled {
+    display: none;
+  }
 }
 :root {
   font-family: 'Manrope Variable', system-ui, sans-serif;

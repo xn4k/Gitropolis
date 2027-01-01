@@ -1,6 +1,7 @@
 import type { Building, City, CodeFile, Lot, Mode } from './types'
 
 const languages: Record<string, [string, string]> = {
+  Viertel: ['#9b84ff', ''],
   TypeScript: ['#499bff', 'ts tsx mts cts'],
   JavaScript: ['#ffbb52', 'js mjs cjs jsx'],
   Vue: ['#3ce8ac', 'vue'],
@@ -29,8 +30,10 @@ const languages: Record<string, [string, string]> = {
   Elixir: ['#ad82ee', 'ex exs'],
 }
 const ext = new Map<string, string>()
-for (const [lang, [, list]] of Object.entries(languages)) for (const e of list.split(' ')) ext.set(e, lang)
-export const language = (path: string) => ext.get(path.toLowerCase().split('.').pop()!) || 'Sonstige'
+for (const [lang, [, list]] of Object.entries(languages))
+  if (list) for (const e of list.split(' ')) ext.set(e, lang)
+export const language = (path: string, treeSha?: string) =>
+  treeSha ? 'Viertel' : ext.get(path.toLowerCase().split('.').pop()!) || 'Sonstige'
 export const tone = (lang: string) => languages[lang]?.[0] ?? '#90a4bf'
 export const folder = (path: string) => (path.includes('/') ? path.split('/')[0] : '/')
 export const base = (path: string) => path.split('/').pop()!
@@ -47,7 +50,7 @@ export function random(seed: number) {
 export function legend(files: CodeFile[]) {
   const map = new Map<string, number>()
   for (const f of files) {
-    const lang = language(f.path)
+    const lang = language(f.path, f.treeSha)
     map.set(lang, (map.get(lang) || 0) + 1)
   }
   return [...map.entries()]
@@ -61,7 +64,7 @@ export function intensity(file: CodeFile, mode: Mode) {
   return thresholds.filter((c) => n >= c).length
 }
 export function colorFor(file: CodeFile, mode: Mode) {
-  return mode === 'language' ? tone(language(file.path)) : heat[intensity(file, mode)]
+  return mode === 'language' ? tone(language(file.path, file.treeSha)) : heat[intensity(file, mode)]
 }
 
 // The plan is computed from all snapshots once. Changing the selected commit never
@@ -146,7 +149,9 @@ export function plan(city: City) {
         filter === 'markers'
           ? !f.markers
           : filter != null &&
-            (mode === 'language' ? language(f.path) !== filter : String(intensity(f, mode)) !== filter)
+            (mode === 'language'
+              ? language(f.path, f.treeSha) !== filter
+              : String(intensity(f, mode)) !== filter)
       return { path: f.path, seed, x, z, h, w, d, color: colorFor(f, mode), muted, markers: f.markers }
     })
   return { lots, span, build }

@@ -1,5 +1,6 @@
 import type { Options, DriveInfo, Direction } from './route'
 export interface City {
+  github?: { folder: string; root: string; hierarchical: boolean }
   name: string
   branch: string
   total: number
@@ -15,6 +16,7 @@ export interface Commit {
   files: CodeFile[]
 }
 export interface CodeFile {
+  treeSha?: string
   path: string
   lines: number
   bytes?: number

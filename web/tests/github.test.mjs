@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { importGitHub } from '../src/github.ts'
+import { importGitHub, openGitHubDistrict } from '../src/github.ts'
 
 test('40-request rolling budget blocks further requests and permits cached imports', async () => {
   const values = new Map()
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
-    value: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+    value: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
   })
   let calls = 0
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url) => {
     calls++
     const data = url.includes('/git/trees/')
       ? { truncated: false, tree: [{ path: 'src/main.ts', type: 'blob', size: 128 }] }
       : url.includes('/commits/')
         ? { sha: 'abc', commit: { message: 'Init', committer: { date: '2026-01-01' }, tree: { sha: 'def' } } }
-        : { full_name: 'example/repo', default_branch: 'main', private: false }
+        : { full_name: new URL(url).pathname.replace('/repos/', ''), default_branch: 'main', private: false }
     return Response.json(data)
   }
   const signal = new AbortController().signal
@@ -26,4 +26,61 @@ test('40-request rolling budget blocks further requests and permits cached impor
   const cached = await importGitHub('https://github.com/example/repo0.git', '', signal)
   assert.equal(cached.commits[0].files[0].bytes, 128)
   assert.equal(calls, 40)
+})
+
+test('large repositories load one level at a time and reuse Git tree IDs', async () => {
+  const values = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+  })
+  const calls = []
+  globalThis.fetch = async (url) => {
+    calls.push(url)
+    if (url.endsWith('/git/trees/linux-root')) {
+      return Response.json({
+        truncated: false,
+        tree: [
+          { path: 'drivers', type: 'tree', sha: 'drivers-id' },
+          { path: 'README', type: 'blob', size: 150 },
+        ],
+      })
+    }
+    if (url.endsWith('/git/trees/drivers-id')) {
+      return Response.json({
+        truncated: false,
+        tree: [
+          { path: 'pci', type: 'tree', sha: 'pci-id' },
+          { path: 'Makefile', type: 'blob', size: 193 },
+        ],
+      })
+    }
+    if (url.includes('/commits/')) {
+      return Response.json({
+        sha: 'linux-head',
+        commit: { message: 'Linux', committer: { date: '2026-01-01' }, tree: { sha: 'linux-root' } },
+      })
+    }
+    assert.ok(url.endsWith('/torvalds/linux'))
+    return Response.json({
+      full_name: 'torvalds/linux',
+      default_branch: 'master',
+      private: false,
+      size: 5000000,
+    })
+  }
+  const signal = new AbortController().signal
+  const city = await importGitHub('torvalds/linux', '', signal)
+  assert.equal(calls.length, 3)
+  assert.equal(city.github.hierarchical, true)
+  assert.equal(city.commits[0].files[0].treeSha, 'drivers-id')
+  const district = await openGitHubDistrict(city, 'drivers', signal, 'drivers-id')
+  assert.equal(district.github.folder, 'drivers')
+  assert.equal(district.commits[0].hash, city.commits[0].hash)
+  assert.equal(district.commits[0].files[1].path, 'drivers/Makefile')
+  assert.equal(district.commits[0].files[1].bytes, 193)
+  await openGitHubDistrict(district, '', signal)
+  await openGitHubDistrict(city, 'drivers', signal, 'drivers-id')
+  assert.equal(calls.length, 4)
+  assert.ok(calls.every((url) => !url.includes('recursive')))
 })

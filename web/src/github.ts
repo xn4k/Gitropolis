@@ -3,6 +3,9 @@ import type { City, CodeFile } from './types'
 type Entry = { path: string; type: string; sha: string; size?: number }
 type Tree = { truncated: boolean; tree: Entry[] }
 const cache = new Map<string, { expires: number; city: City }>()
+const treeCache = new Map<string, Tree>()
+const maxBuildings = 2500
+const largeRepoKiB = 50_000
 const blockKey = 'gitropolis.github.retryAt'
 let blockedUntil = 0
 const budgetKey = 'gitropolis.github.requests'
@@ -67,6 +70,68 @@ async function github<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json()
 }
 
+async function readTree(repo: string, sha: string, signal: AbortSignal, recursive = false): Promise<Tree> {
+  const key = repo.toLowerCase() + ':' + sha + (recursive ? '?recursive=1' : '')
+  const saved = treeCache.get(key)
+  if (saved) return saved
+  const tree = await github<Tree>(repo + '/git/trees/' + sha + (recursive ? '?recursive=1' : ''), signal)
+  // Keep the cache bounded and avoid retaining giant recursive responses.
+  if (!tree.truncated && tree.tree.length <= maxBuildings) {
+    if (treeCache.size >= 24) treeCache.delete(treeCache.keys().next().value!)
+    treeCache.set(key, tree)
+  }
+  return tree
+}
+
+function visibleEntries(tree: Tree, includeFolders: boolean) {
+  return tree.tree.filter(
+    (e) =>
+      ((includeFolders && e.type === 'tree') || (e.type === 'blob' && e.size != null)) &&
+      !/(?:^|\/)(?:node_modules|vendor|dist|\.git)(?:\/|$)/i.test(e.path),
+  )
+}
+
+function showEntries(city: City, folder: string, entries: Entry[], hierarchical: boolean): City {
+  if (!entries.length) throw new Error('Keine darstellbaren Dateien gefunden.')
+  if (entries.length > maxBuildings) {
+    throw new Error('Dieser Ordner hat mehr als 2.500 direkte Einträge. Gib einen engeren Unterordner an.')
+  }
+  const files: CodeFile[] = entries.map((entry) => ({
+    path: folder ? folder + '/' + entry.path : entry.path,
+    lines: 0,
+    complexity: entry.type === 'tree' ? 45 : 1 + Math.round(Math.sqrt((entry.size ?? 0) / 32)),
+    bytes: entry.size ?? 0,
+    treeSha: entry.type === 'tree' ? entry.sha : undefined,
+    changes: 0,
+    delta: 0,
+  }))
+  return {
+    ...city,
+    github: { folder, root: city.github!.root, hierarchical },
+    commits: [{ ...city.commits[0], files }],
+  }
+}
+
+export async function openGitHubDistrict(
+  city: City,
+  folder: string,
+  signal: AbortSignal,
+  sha?: string,
+): Promise<City> {
+  let treeID = sha || city.github!.root
+  if (!sha && folder) {
+    for (const segment of folder.split('/')) {
+      const parent = await readTree(city.name, treeID, signal)
+      const child = parent.tree.find((entry) => entry.type === 'tree' && entry.path === segment)
+      if (!child) throw new Error('Unterordner nicht gefunden.')
+      treeID = child.sha
+    }
+  }
+  const tree = await readTree(city.name, treeID, signal)
+  if (tree.truncated) throw new Error('GitHub konnte diesen Ordner nicht vollständig liefern.')
+  return showEntries(city, folder, visibleEntries(tree, true), true)
+}
+
 export async function importGitHub(input: string, directory: string, signal: AbortSignal): Promise<City> {
   const match = input.trim().match(/^(?:(?:https:\/\/)?github\.com\/)?([\w.-]+)\/([\w.-]+)\/?$/i)
   const name = match && match[1] + '/' + match[2].replace(/\.git$/i, '')
@@ -81,41 +146,20 @@ export async function importGitHub(input: string, directory: string, signal: Abo
   const key = name.toLowerCase() + ':' + folder
   const saved = cache.get(key)
   if (saved && saved.expires > Date.now()) return saved.city
-  const repo = await github<{ full_name: string; default_branch: string; private: boolean }>(name, signal)
+  const repo = await github<{ full_name: string; default_branch: string; private: boolean; size?: number }>(
+    name,
+    signal,
+  )
   if (repo.private) throw new Error('Die Demo unterstützt öffentliche Repositories.')
   const head = await github<{
     sha: string
     commit: { message: string; committer: { date: string }; tree: { sha: string } }
   }>(name + '/commits/' + encodeURIComponent(repo.default_branch), signal)
-  let treeID = head.commit.tree.sha
-  for (const segment of segments) {
-    const parent = await github<Tree>(name + '/git/trees/' + treeID, signal)
-    const child = parent.tree.find((entry) => entry.type === 'tree' && entry.path === segment)
-    if (!child) throw new Error('Unterordner nicht gefunden.')
-    treeID = child.sha
-  }
-  const tree = await github<Tree>(name + '/git/trees/' + treeID + '?recursive=1', signal)
-  const entries = tree.tree.filter(
-    (e) =>
-      e.type === 'blob' &&
-      e.size != null &&
-      !/(?:^|\/)(?:node_modules|vendor|dist|\.git)(?:\/|$)/i.test(e.path),
-  )
-  if (tree.truncated || entries.length > 2500) {
-    throw new Error('Dieses Repo ist zu groß für eine komplette Stadt. Gib einen Unterordner an.')
-  }
-  if (!entries.length) throw new Error('Keine darstellbaren Dateien gefunden.')
-  const files: CodeFile[] = entries.map((e) => ({
-    path: folder ? folder + '/' + e.path : e.path,
-    lines: 0,
-    complexity: 1 + Math.round(Math.sqrt(e.size! / 32)),
-    bytes: e.size,
-    changes: 0,
-    delta: 0,
-  }))
-  const city: City = {
+  const root = head.commit.tree.sha
+  const metadata: City = {
     name: repo.full_name,
     branch: repo.default_branch,
+    github: { folder: '', root, hierarchical: false },
     total: 1,
     commits: [
       {
@@ -125,9 +169,20 @@ export async function importGitHub(input: string, directory: string, signal: Abo
         author: repo.full_name,
         added: 0,
         removed: 0,
-        files,
+        files: [],
       },
     ],
+  }
+  let city: City
+  if (folder || (repo.size ?? 0) >= largeRepoKiB) {
+    city = await openGitHubDistrict(metadata, folder, signal)
+  } else {
+    const tree = await readTree(repo.full_name, root, signal, true)
+    const entries = visibleEntries(tree, false)
+    city =
+      tree.truncated || entries.length > maxBuildings
+        ? await openGitHubDistrict(metadata, '', signal, root)
+        : showEntries(metadata, '', entries, false)
   }
   if (cache.size >= 24) cache.delete(cache.keys().next().value!)
   cache.set(key, { expires: Date.now() + 600_000, city })

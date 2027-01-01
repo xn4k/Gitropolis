@@ -43,22 +43,47 @@ import { base, clamp, colorFor, heat, language, legend, plan, tone } from './lay
 import { scene } from './scene'
 import { fallback } from './fallback'
 import NightDrive from './NightDrive.vue'
-import { importGitHub } from './github'
+import { importGitHub, openGitHubDistrict } from './github'
 const cruising = ref(false)
 const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true'
 const githubFolder = ref('')
-const importedFolder = ref('')
+const districtPending = ref(false)
+const districtError = ref('')
+let districtRequest: AbortController | undefined
 const shareUrl = computed(() => {
   if (!snapshot.value || !city.value) return ''
   const url = new URL('/', window.location.origin)
   url.searchParams.set('repo', city.value.name)
-  if (importedFolder.value) url.searchParams.set('folder', importedFolder.value)
+  if (city.value.github?.folder) url.searchParams.set('folder', city.value.github.folder)
   return url.href
 })
-const snapshot = computed(() => publicDemo && city.value?.commits[0]?.files[0]?.bytes != null)
+const snapshot = computed(() => publicDemo && !!city.value?.github)
+const districtFolder = computed(() => city.value?.github?.folder || '')
+function cancelDistrict() {
+  districtRequest?.abort()
+  districtPending.value = false
+  districtError.value = ''
+}
+async function enterDistrict(path: string, sha?: string) {
+  const active = city.value
+  if (!active?.github || districtPending.value) return
+  const request = (districtRequest = new AbortController())
+  districtPending.value = true
+  districtError.value = ''
+  try {
+    const result = await openGitHubDistrict(active, path, request.signal, sha)
+    if (!request.signal.aborted) use(result, active.name)
+  } catch (e) {
+    if (!request.signal.aborted)
+      districtError.value = e instanceof TypeError ? 'Keine Verbindung zur GitHub-API.' : (e as Error).message
+  } finally {
+    if (districtRequest === request) districtPending.value = false
+  }
+}
 const windowsDownload = 'https://github.com/xn4k/Gitropolis/releases/download/v0.1.0/Gitropolis.exe'
 function nightDrive() {
   if (!view?.night || !city.value || cruising.value) return
+  cancelDistrict()
   pause()
   home()
   hover(null)
@@ -190,6 +215,11 @@ function hover(path: string | null, x = 0, y = 0) {
       : null
 }
 function pick(path: string | null, fly = false) {
+  const district = fly && files.value.find((file) => file.path === path && file.treeSha)
+  if (district) {
+    void enterDistrict(district.path, district.treeSha)
+    return
+  }
   if (fly && walking.value) street(false)
   if (fly) fileIsFlying.value = true
   chosen.value = path
@@ -274,6 +304,7 @@ function cycleSpeed() {
   if (playing.value) schedule()
 }
 function use(data: City, origin = '') {
+  cancelDistrict()
   if (!data.commits?.length) throw new Error('Das Repository enthält keine lesbaren Commits.')
   if (!data.commits.some((c) => c.files?.length)) throw new Error('Keine darstellbaren Textdateien gefunden.')
   for (const c of data.commits) c.files ??= []
@@ -321,6 +352,7 @@ function close() {
   modal.value = null
 }
 async function show(kind: typeof modal.value) {
+  if (kind === 'repo') cancelDistrict()
   driveKeys.forEach((k) => view?.drive?.(k, false))
   hover(null)
   pause()
@@ -328,7 +360,10 @@ async function show(kind: typeof modal.value) {
   error.value = ''
   query.value = ''
   activeIndex.value = 0
-  if (kind === 'repo') repo.value = savedRepo.value
+  if (kind === 'repo') {
+    repo.value = savedRepo.value
+    githubFolder.value = districtFolder.value
+  }
   await nextTick()
   inputBox.value?.focus()
   inputBox.value?.select()
@@ -365,7 +400,6 @@ async function analyze(picker = false) {
     if (!ctrl.signal.aborted) {
       use(result, repo.value.trim())
       if (publicDemo) {
-        importedFolder.value = githubFolder.value.trim().replace(/^\/+|\/+$/g, '')
         nightDrive()
       }
     }
@@ -477,6 +511,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  cancelDistrict()
   pause()
   close()
   view?.destroy()
@@ -515,7 +550,17 @@ onBeforeUnmount(() => {
         <b>{{ city?.name || 'Repository' }}</b
         ><ChevronDown v-if="!publicDemo" :size="15" />
       </button>
-      <span v-if="city" class="branch" :title="city.branch"
+      <button
+        v-if="districtFolder"
+        class="district-back"
+        title="Eine Ebene zurück"
+        aria-label="Übergeordnetes Viertel öffnen"
+        :disabled="districtPending"
+        @click="enterDistrict(districtFolder.split('/').slice(0, -1).join('/'))"
+      >
+        <ChevronLeft :size="16" /><span>{{ districtFolder }}</span>
+      </button>
+      <span v-else-if="city" class="branch" :title="city.branch"
         ><GitBranch :size="13" /><span>{{ city.branch }}</span></span
       >
       <div class="push"></div>
@@ -548,6 +593,10 @@ onBeforeUnmount(() => {
         <Plus :size="17" /><span>Repo öffnen</span>
       </button>
     </header>
+    <div v-if="!cruising && (districtPending || districtError)" class="district-status panel" role="status">
+      <span>{{ districtPending ? 'Viertel wird geladen …' : districtError }}</span>
+      <button aria-label="Meldung schließen" class="icon" @click="cancelDistrict"><X :size="16" /></button>
+    </div>
     <div v-if="loading || failure" class="center panel">
       <LoaderCircle v-if="loading" class="spin" />{{ failure || 'Stadt entsteht …'
       }}<button v-if="failure" class="primary" @click="show('repo')">Repo öffnen</button>
@@ -725,8 +774,8 @@ onBeforeUnmount(() => {
       <aside v-if="selected" class="inspector panel">
         <div class="section">
           <span class="label"
-            ><i class="dot" :style="{ background: tone(language(selected.path)) }"></i
-            >{{ language(selected.path) }}</span
+            ><i class="dot" :style="{ background: tone(language(selected.path, selected.treeSha)) }"></i
+            >{{ language(selected.path, selected.treeSha) }}</span
           ><button class="icon" title="Schließen" @click="pick(null)"><X :size="17" /></button>
         </div>
         <h2>{{ base(selected.path) }}</h2>
@@ -735,7 +784,8 @@ onBeforeUnmount(() => {
           ><component :is="copied ? Check : Copy" :size="14" />
         </button>
         <p v-if="selected.markers" class="flag">{{ selected.markers }} × TODO, FIXME oder HACK</p>
-        <div v-if="snapshot" class="fileStats">
+        <p v-if="selected.treeSha">Öffne das Viertel, um seine Unterordner und Dateien zu laden.</p>
+        <div v-else-if="snapshot" class="fileStats">
           <div>
             <b>{{ displayNumber(selected.bytes ?? 0) }}</b
             >Byte
@@ -776,8 +826,9 @@ onBeforeUnmount(() => {
             ><span>{{ c.subject }}</span>
           </button>
         </template>
-        <button class="focus" @click="pick(selected.path, true)">
-          <Crosshair :size="15" />Gebäude anfliegen
+        <button class="focus" :disabled="districtPending" @click="pick(selected.path, true)">
+          <component :is="selected.treeSha ? FolderOpen : Crosshair" :size="15" />
+          {{ selected.treeSha ? 'Viertel öffnen' : 'Gebäude anfliegen' }}
         </button>
       </aside>
       <div v-if="tip" class="tooltip panel" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">
@@ -785,7 +836,8 @@ onBeforeUnmount(() => {
           ><i class="dot" :style="{ background: colorFor(tip.file, mode) }"></i
           >{{ base(tip.file.path) }}</strong
         >
-        <small v-if="snapshot">{{ displayNumber(tip.file.bytes ?? 0) }} Byte</small>
+        <small v-if="tip.file.treeSha">Viertel · Doppelklick zum Öffnen</small>
+        <small v-else-if="snapshot">{{ displayNumber(tip.file.bytes ?? 0) }} Byte</small>
         <small v-else
           >{{ displayNumber(tip.file.lines) }} Zeilen · {{ tip.file.changes }}
           {{ tip.file.changes === 1 ? 'Änderung' : 'Änderungen' }}</small
@@ -934,12 +986,22 @@ onBeforeUnmount(() => {
               :class="{ result: true, active: i === activeIndex }"
               @click="findFile(f)"
             >
-              <FileCode2 :size="18" :style="{ color: tone(language(f.path)) }" />
+              <component
+                :is="f.treeSha ? FolderOpen : FileCode2"
+                :size="18"
+                :style="{ color: tone(language(f.path, f.treeSha)) }"
+              />
               <div>
                 <b>{{ base(f.path) }}</b
                 ><small>{{ f.path }}</small>
               </div>
-              <span>{{ displayNumber(f.lines) }} Z.</span>
+              <span>{{
+                f.treeSha
+                  ? 'Viertel'
+                  : snapshot
+                    ? displayNumber(f.bytes ?? 0) + ' B'
+                    : displayNumber(f.lines) + ' Z.'
+              }}</span>
             </button>
             <p v-if="!matches.length">Keine passende Datei in diesem Commit.</p>
           </div>
@@ -972,7 +1034,11 @@ onBeforeUnmount(() => {
             <b>Rundgang</b> startet mit G oder dem Fußspuren-Symbol. Gehe mit WASD oder den Pfeiltasten im
             Bild, ziehe zum Umsehen und drücke Esc zum Verlassen.
           </p>
-          <p>
+          <p v-if="city?.github?.hierarchical">
+            <b>Viertel</b> stehen für Ordner. Wähle ein Viertel in der Stadt aus und öffne es im
+            Detailfenster, oder doppelklicke darauf. Die Schaltfläche oben führt eine Ebene zurück.
+          </p>
+          <p v-if="!snapshot">
             <b>Höhe</b> zeigt die geschätzte Komplexität. Zum Grundwert 1 kommen ein Punkt pro 25 Zeilen sowie
             Punkte für Verzweigungen. <b>Aktivität</b> zählt Änderungen je Pfad im geladenen Zeitraum. Klicke
             einen Legendeneintrag zum Filtern an.
