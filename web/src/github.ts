@@ -30,6 +30,10 @@ function reserveRequest() {
 }
 
 async function github<T>(path: string, signal: AbortSignal): Promise<T> {
+  return api<T>('repos/' + path, signal)
+}
+
+async function api<T>(path: string, signal: AbortSignal, token?: string): Promise<T> {
   const waitUntil = Math.max(blockedUntil, Number(localStorage.getItem(blockKey)) || 0)
   if (waitUntil > Date.now()) {
     throw new Error(
@@ -38,7 +42,8 @@ async function github<T>(path: string, signal: AbortSignal): Promise<T> {
   }
   if (navigator.locks) await navigator.locks.request(budgetKey, { signal }, reserveRequest)
   else reserveRequest()
-  const response = await fetch('https://api.github.com/repos/' + path, {
+  const response = await fetch('https://api.github.com/' + path, {
+    ...(token ? { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' as const } : {}),
     signal,
     credentials: 'omit',
     redirect: 'error',
@@ -63,6 +68,7 @@ async function github<T>(path: string, signal: AbortSignal): Promise<T> {
           ' erneut.',
       )
   }
+  if (token && !response.ok) throw new Error('Zugriff fehlgeschlagen. Prüfe die Freigabe und melde dich erneut an.')
   if (response.status === 404)
     throw new Error('Repository oder Ordner nicht gefunden. Das Repository muss öffentlich sein.')
   if (!response.ok)
@@ -107,7 +113,9 @@ function showEntries(city: City, folder: string, entries: Entry[], hierarchical:
   }))
   return {
     ...city,
-    ...(city.local
+    ...(city.privateRepo
+      ? { privateRepo: { folder, hierarchical } }
+      : city.local
       ? { local: { ...city.local, folder, hierarchical } }
       : { github: { folder, root: city.github!.root, hierarchical } }),
     commits: [{ ...city.commits[0], files }],
@@ -240,4 +248,61 @@ export async function importGitHub(input: string, directory: string, signal: Abo
   if (cache.size >= 24) cache.delete(cache.keys().next().value!)
   cache.set(key, { expires: Date.now() + 600_000, city })
   return city
+}
+
+type Installation = {
+  id: number
+  app_slug: string
+  repository_selection: string
+  permissions: Record<string, string>
+}
+type PrivateRepo = { id: number; full_name: string; private: boolean; default_branch: string }
+
+export function privateSession(token: string, slug: string) {
+  if (!token || !slug) throw new Error('GitHub-Anmeldung fehlt.')
+  const allowed = new Map<number, PrivateRepo>()
+  const trees = new Map<string, string>()
+  let current: PrivateRepo | undefined
+  async function* pages<T>(path: string, field: string, signal: AbortSignal) {
+    for (let page = 1; ; page++) {
+      if (!token) throw new Error('Abgemeldet.')
+      const result = await api<Record<string, T[]>>(path + '?per_page=100&page=' + page, signal, token)
+      yield* result[field]
+      if (result[field].length < 100) return
+    }
+  }
+  async function list(signal: AbortSignal) {
+    allowed.clear()
+    const result = new Map<number, PrivateRepo>()
+    for await (const app of pages<Installation>('user/installations', 'installations', signal)) {
+      if (app.app_slug !== slug || app.repository_selection !== 'selected' ||
+          app.permissions.contents !== 'read' || Object.entries(app.permissions).some(
+            ([key,value]) => !['contents','metadata'].includes(key) || value !== 'read')) continue
+      for await (const repo of pages<PrivateRepo>('user/installations/' + app.id + '/repositories', 'repositories', signal)) {
+        if (repo.private && /^[\w.-]+\/[\w.-]+$/.test(repo.full_name)) result.set(repo.id, repo)
+      }
+    }
+    signal.throwIfAborted()
+    if (!token) throw new Error('Abgemeldet.')
+    for (const [id, repo] of result) allowed.set(id, repo)
+    return Array.from(allowed.values(), ({id, full_name}) => ({id, name: full_name}))
+  }
+  async function open(id: number, folder: string, signal: AbortSignal): Promise<City> {
+    const repo = allowed.get(id)
+    if (!token || !repo || (folder && (current !== repo || !trees.has(folder)))) throw new Error('Keine Freigabe.')
+    const ref = folder ? trees.get(folder)! : repo.default_branch
+    const tree = await api<Tree>('repos/' + repo.full_name + '/git/trees/' + encodeURIComponent(ref), signal, token)
+    signal.throwIfAborted()
+    if (!token || allowed.get(id) !== repo || tree.truncated) throw new Error('Viertel nicht verfügbar.')
+    const entries = visibleEntries(tree, true)
+    const city = showEntries({
+      privateRepo: { folder, hierarchical: true }, name: repo.full_name, branch: repo.default_branch, total: 1,
+      commits: [{ hash: 'privat', date: new Date().toISOString(), subject: 'Privater Stand', author: 'GitHub', added: 0, removed: 0, files: [] }],
+    }, folder, entries, true)
+    if (!folder) trees.clear()
+    current = repo
+    for (const f of city.commits[0].files) if (f.treeSha) trees.set(f.path, f.treeSha)
+    return city
+  }
+  return { list, open, logout() { token = ''; current = undefined; allowed.clear(); trees.clear() } }
 }

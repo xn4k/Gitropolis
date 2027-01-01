@@ -117,3 +117,43 @@ test('ZIP skips dependencies and rejects unsafe archives', async () => {
   await unsafe.add('../oops',new TextReader('hello'))
   await assert.rejects(importLocal([await unsafe.close()], true, signal), /ZIP/)
 })
+
+test('private session restricts grants, isolates metadata and forgets access on logout', async () => {
+  const { privateSession } = await import('../src/github.ts')
+  const stored = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true,value:{
+    getItem:k=>stored.get(k), setItem:(k,v)=>stored.set(k,v),
+  }})
+  const grant = {id:1,app_slug:'city',repository_selection:'selected',permissions:{contents:'read',metadata:'read'}}
+  const repo = {id:5,private:true,full_name:'owner/hidden',default_branch:'main'}
+  const calls = []
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(opts.headers.Authorization,'Bearer mock')
+    assert.equal(opts.cache,'no-store')
+    assert.equal(opts.redirect,'error')
+    assert.equal(opts.method ?? 'GET','GET')
+    const path = new URL(url).pathname
+    calls.push(path)
+    const data = {
+      '/user/installations': {installations:[grant,{...grant,id:2,repository_selection:'all'},
+        {...grant,id:3,permissions:{contents:'write'}},{...grant,id:4,app_slug:'other'}]},
+      '/user/installations/1/repositories': {repositories:[repo,{...repo,id:6,private:false}]},
+      '/repos/owner/hidden/git/trees/main':{tree:[{type:'tree',sha:'xyz',path:'src'}]},
+      '/repos/owner/hidden/git/trees/xyz':{tree:[{type:'blob',size:45,path:'example.js'}]},
+    }[path]
+    assert.ok(data)
+    return Response.json(data)
+  }
+  const signal = new AbortController().signal
+  const session = privateSession('mock','city')
+  assert.deepEqual(await session.list(signal),[{id:5,name:'owner/hidden'}])
+  await assert.rejects(session.open(6,'',signal))
+  const city = await session.open(5,'',signal)
+  assert.equal(city.github,undefined)
+  assert.ok(city.privateRepo)
+  assert.equal((await session.open(5,'src',signal)).commits[0].files[0].path,'src/example.js')
+  session.logout()
+  await assert.rejects(session.open(5,'',signal))
+  assert.equal(calls.length,4)
+  assert.doesNotMatch(JSON.stringify([...stored]),/mock|hidden|example/)
+})

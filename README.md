@@ -16,6 +16,12 @@ Wähle in der [Live-Demo](https://gitropolis-xn4k.web.app/) unter **Repo öffnen
 
 Die Stadt zeigt den ausgewählten Stand ohne Git-Historie. Über 2.500 Dateien wechselt sie zur Viertelansicht. Bei mehr als 2.500 direkten Einträgen pro Viertel oder über 200.000 Dateien im Projekt wähle einen kleineren Ordner.
 
+### Optionaler GitHub-App-Login (noch nicht freigeschaltet)
+
+Der Web-Build aktiviert **Sign in with GitHub** nur mit `VITE_GITHUB_APP_SLUG` und `VITE_PUBLIC_DEMO=true`. Der Slug ist der öffentliche Name aus der GitHub-App-URL. Das Client Secret gehört ausschließlich in die GitHub-Anbieterkonfiguration von Firebase Authentication. Der echte Anmeldeablauf muss nach der Einrichtung geprüft werden.
+
+Für den Zugriff installierst du die App mit **Only select repositories**. Gitropolis akzeptiert nur Installationen mit lesendem Zugriff auf Contents und Metadata. GitHub erlaubt damit auch das Lesen von Dateiinhalten. Die Stadt verwendet nur Verzeichniseinträge und Größen. Firebase verarbeitet die Anmeldung und erstellt ein Benutzerkonto. Der GitHub-Zugriffstoken bleibt im Arbeitsspeicher der Seite. Private Städte haben keinen Teilen-Link. Abmelden löscht den lokalen Zugriff. Die Installation kannst du in den [GitHub-Einstellungen](https://github.com/settings/installations) entfernen.
+
 ## Start unter Windows
 
 In der Live-Demo kannst du über **Repo öffnen** ein öffentliches GitHub-Repository eingeben. Die Stadt verwendet den aktuellen Stand des Standardbranches. Bei großen Repos stehen die Hauptordner als Viertel in der Stadt. Öffne ein Viertel per Doppelklick oder über das Detailfenster, um seine Unterordner und Dateien nachzuladen. Die Schaltfläche im Kopfbereich führt eine Ebene zurück. Mit WebGL 2 startet nach dem Import direkt Night Drive. Der Browser begrenzt die Demo auf 40 GitHub-Anfragen pro gleitender Stunde und hält geladene Verzeichnisse im Arbeitsspeicher vor.

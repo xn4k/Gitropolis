@@ -43,9 +43,50 @@ import { base, clamp, colorFor, heat, language, legend, plan, tone } from './lay
 import { scene } from './scene'
 import { fallback } from './fallback'
 import NightDrive from './NightDrive.vue'
-import { importGitHub, importLocal, openGitHubDistrict } from './github'
+import { importGitHub, importLocal, openGitHubDistrict, privateSession } from './github'
 const cruising = ref(false)
 const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true'
+const appSlug = import.meta.env.VITE_GITHUB_APP_SLUG
+const privateRepos = ref<{ id: number; name: string }[]>([])
+const signedIn = ref(false)
+let session: ReturnType<typeof privateSession> | undefined
+let privateId = 0
+async function connect(id?: number) {
+  if (busy.value || !appSlug) return
+  const ctrl = (controller = new AbortController())
+  busy.value = id ? 'Private Stadt wird gebaut …' : 'GitHub wird verbunden …'
+  error.value = ''
+  try {
+    if (id && session) {
+      const data = await session.open(id, '', ctrl.signal)
+      ctrl.signal.throwIfAborted()
+      window.history.replaceState(null, '', location.pathname)
+      privateId = id
+      use(data)
+      nightDrive()
+    } else {
+      const token = await (await import('./login')).login()
+      ctrl.signal.throwIfAborted()
+      const next = privateSession(token, appSlug)
+      const repos = await next.list(ctrl.signal)
+      ctrl.signal.throwIfAborted()
+      session = next
+      privateRepos.value = repos
+      signedIn.value = true
+    }
+  } catch (e) {
+    if (!ctrl.signal.aborted) error.value = (e as Error).message
+  } finally {
+    if (controller === ctrl) busy.value = ''
+  }
+}
+function disconnect() {
+  session?.logout()
+  session = undefined
+  signedIn.value = false
+  privateRepos.value = []
+  if (city.value?.privateRepo) window.location.replace(location.pathname)
+}
 const githubFolder = ref('')
 const districtPending = ref(false)
 const districtError = ref('')
@@ -57,8 +98,8 @@ const shareUrl = computed(() => {
   if (city.value.github?.folder) url.searchParams.set('folder', city.value.github.folder)
   return url.href
 })
-const snapshot = computed(() => publicDemo && !!(city.value?.github || city.value?.local))
-const districtFolder = computed(() => city.value?.local?.folder || city.value?.github?.folder || '')
+const snapshot = computed(() => publicDemo && !!(city.value?.github || city.value?.local || city.value?.privateRepo))
+const districtFolder = computed(() => city.value?.privateRepo?.folder || city.value?.local?.folder || city.value?.github?.folder || '')
 const folderInput = ref<HTMLInputElement>()
 const zipInput = ref<HTMLInputElement>()
 async function loadLocal(event: Event, zip: boolean) {
@@ -88,13 +129,14 @@ function cancelDistrict() {
 }
 async function enterDistrict(path: string, sha?: string) {
   const active = city.value
-  if (!active || (!active.github && !active.local) || districtPending.value) return
+  if (!active || (!active.github && !active.local && !active.privateRepo) || districtPending.value) return
   const request = (districtRequest = new AbortController())
   districtPending.value = true
   districtError.value = ''
   try {
-    const result = active.local ? active.local.open(path) : await openGitHubDistrict(active, path, request.signal, sha)
-    if (!request.signal.aborted) use(result, active.local ? '' : active.name)
+    const result = active.privateRepo ? await session!.open(privateId, path, request.signal)
+      : active.local ? active.local.open(path) : await openGitHubDistrict(active, path, request.signal, sha)
+    if (!request.signal.aborted) use(result, active.github ? active.name : '')
   } catch (e) {
     if (!request.signal.aborted)
       districtError.value = e instanceof TypeError ? 'Keine Verbindung zur GitHub-API.' : (e as Error).message
@@ -945,7 +987,18 @@ onBeforeUnmount(() => {
           <div class="emblem"><FolderGit2 /></div>
           <h1>Repository öffnen</h1>
           <template v-if="publicDemo">
-            <p>Privat starten · Nur im Browser, ohne Upload oder Teilen. Die Gebäudehöhe folgt der Dateigröße.</p>
+            <template v-if="appSlug">
+              <button v-if="!signedIn" class="secondary" :disabled="!!busy" @click="connect()"><Github :size="17"/>Sign in with GitHub</button>
+              <template v-else>
+                <div style="max-height: 180px; overflow: auto">
+                  <button v-for="r in privateRepos" :key="r.id" class="secondary" :disabled="!!busy" @click="connect(r.id)">{{ r.name }}</button>
+                </div>
+                <p v-if="!privateRepos.length">Keine privaten Repos gefunden. Wähle bei GitHub „Only select repositories“ und melde dich erneut an.</p>
+                <button class="demo" :disabled="!!busy" @click="disconnect">Abmelden</button>
+              </template>
+              <a class="demo" target="_blank" rel="noopener noreferrer" :href="'https://github.com/apps/' + appSlug + '/installations/new'">Private Repos freigeben · nur lesen ↗</a>
+            </template>
+            <p>Lokale Projekte · Nur im Browser, ohne Upload oder Teilen. Die Gebäudehöhe folgt der Dateigröße.</p>
             <div style="display:flex; gap:10px; margin-bottom:20px">
               <button class="secondary" :disabled="!!busy" @click="folderInput?.click()"><FolderOpen :size="16"/>Ordner wählen</button>
               <button class="secondary" :disabled="!!busy" @click="zipInput?.click()"><FileCode2 :size="16"/>ZIP öffnen</button>
@@ -1061,7 +1114,7 @@ onBeforeUnmount(() => {
             <b>Rundgang</b> startet mit G oder dem Fußspuren-Symbol. Gehe mit WASD oder den Pfeiltasten im
             Bild, ziehe zum Umsehen und drücke Esc zum Verlassen.
           </p>
-          <p v-if="city?.github?.hierarchical || city?.local?.hierarchical">
+          <p v-if="city?.github?.hierarchical || city?.local?.hierarchical || city?.privateRepo">
             <b>Viertel</b> stehen für Ordner. Wähle ein Viertel in der Stadt aus und öffne es im
             Detailfenster, oder doppelklicke darauf. Die Schaltfläche oben führt eine Ebene zurück.
           </p>
