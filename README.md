@@ -4,6 +4,10 @@
 
 ![Night Drive im Gitropolis-Cockpit mit Regen und Neonreflexionen](docs/images/night-drive.jpg)
 
+![Dateiansicht für LongRangeLab.vue mit Kennzahlen und Zeilenverlauf](docs/images/file-view.jpg)
+
+*Klick auf ein Gebäude, um die Datei dahinter zu erkunden. Die Detailansicht zeigt die Zeilenzahl, die geschätzte Komplexität und die letzten Änderungen.*
+
 Jede Textdatei wird zum Gebäude. Ein Zeitregler zeigt, wie die Stadt über die Git-Historie wächst. Die mitgelieferte WeatherApp-Stadt enthält 13 Stände mit zuletzt 140 Gebäuden und 15.136 Zeilen.
 
 ## Start unter Windows
