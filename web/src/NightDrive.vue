@@ -18,12 +18,31 @@ import {
   EyeOff,
   Plus,
   Minus,
+  Share2,
+  Check,
 } from 'lucide-vue-next'
 import type { Lot, Viewport } from './types'
 import { emptyInfo, network, type Direction } from './route'
 import Cockpit from './Cockpit.vue'
 import { windshield, cabin } from './weather'
-const props = defineProps<{ viewport: Viewport; city: string; commit: string; lots: Lot[]; span: number }>()
+const props = defineProps<{
+  viewport: Viewport
+  city: string
+  commit: string
+  lots: Lot[]
+  span: number
+  shareUrl?: string
+}>()
+const linkCopied = ref(false)
+async function copyTripLink() {
+  if (!props.shareUrl) return
+  try {
+    await navigator.clipboard.writeText(props.shareUrl)
+    linkCopied.value = true
+  } catch {
+    window.prompt('Link zur Nachtfahrt kopieren', props.shareUrl)
+  }
+}
 const emit = defineEmits<{ exit: [] }>()
 const opt = reactive({ auto: true, rain: true, paused: false, target: 46 })
 const nodes = network(props.lots)
@@ -210,6 +229,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="controls shade">
+        <button
+          v-if="shareUrl"
+          @click="copyTripLink"
+          :title="linkCopied ? 'Link kopiert' : 'Nachtfahrt teilen'"
+          :aria-label="linkCopied ? 'Link kopiert' : 'Nachtfahrt teilen'"
+        >
+          <component :is="linkCopied ? Check : Share2" />
+        </button>
         <button class="pilot" :aria-pressed="opt.auto" @click="toggleAuto" title="Autopilot umschalten (P)">
           <Route /><span>{{ opt.auto ? 'Autopilot' : 'Manuell' }}</span>
         </button>

@@ -25,6 +25,8 @@ Die App nutzt ausschließlich die lokale Adresse `127.0.0.1` und versucht zuerst
 
 ## Night Drive
 
+Nach einem GitHub-Import in der Live-Demo kopiert **Nachtfahrt teilen** einen Link zum Repo und zum optionalen Unterordner. Beim Öffnen lädt Gitropolis den aktuellen Stand des Standardbranches und startet Night Drive, sofern WebGL 2 verfügbar ist.
+
 Wähle einen Commit in der Zeitleiste und klicke oben auf **Night Drive** oder drücke **N**. Auf kleinen Bildschirmen zeigt die Schaltfläche ein Auto. Der Autopilot fährt mit eingeschaltetem Radio los. Du kannst direkt in der WeatherApp starten oder vorher ein eigenes lokales oder öffentliches GitHub-Repository öffnen. Night Drive setzt WebGL 2 voraus.
 
 Die Straßen entstehen aus den Kanten der Häuserblöcke. Der Autopilot bremst vor Kurven ab und bevorzugt Straßen, die er selten befahren hat. Auf der Karte siehst du Position, Richtung, Verzeichnis und eine nahe Datei. Im manuellen Modus führst du das Auto über Abbiegeentscheidungen und Zieltempo. Es hält selbstständig die Spur. Gibt es die gewünschte Abzweigung nicht, bleibt es auf einem befahrbaren Weg. Verkehr und Ampeln dienen der Atmosphäre.

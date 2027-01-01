@@ -47,6 +47,14 @@ import { importGitHub } from './github'
 const cruising = ref(false)
 const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true'
 const githubFolder = ref('')
+const importedFolder = ref('')
+const shareUrl = computed(() => {
+  if (!snapshot.value || !city.value) return ''
+  const url = new URL('/', window.location.origin)
+  url.searchParams.set('repo', city.value.name)
+  if (importedFolder.value) url.searchParams.set('folder', importedFolder.value)
+  return url.href
+})
 const snapshot = computed(() => publicDemo && city.value?.commits[0]?.files[0]?.bytes != null)
 const windowsDownload = 'https://github.com/xn4k/Gitropolis/releases/download/v0.1.0/Gitropolis.exe'
 function nightDrive() {
@@ -356,7 +364,10 @@ async function analyze(picker = false) {
       : await request('analyze', { repo: repo.value.trim() }, ctrl.signal)
     if (!ctrl.signal.aborted) {
       use(result, repo.value.trim())
-      if (publicDemo) nightDrive()
+      if (publicDemo) {
+        importedFolder.value = githubFolder.value.trim().replace(/^\/+|\/+$/g, '')
+        nightDrive()
+      }
     }
   } catch (e) {
     if (!ctrl.signal.aborted)
@@ -454,6 +465,16 @@ onMounted(async () => {
   window.addEventListener('resize', responsive)
   document.addEventListener('fullscreenchange', syncFull)
   await loadDemo()
+  if (publicDemo) {
+    const params = new URLSearchParams(location.search)
+    const sharedRepo = params.get('repo')
+    if (sharedRepo) {
+      await show('repo')
+      repo.value = sharedRepo
+      githubFolder.value = params.get('folder') || ''
+      await analyze()
+    }
+  }
 })
 onBeforeUnmount(() => {
   pause()
@@ -481,6 +502,7 @@ onBeforeUnmount(() => {
       :lots="layout.lots"
       :span="layout.span"
       :commit="current?.hash.slice(0, 7) || ''"
+      :share-url="shareUrl"
       @exit="cruising = false"
     />
     <header v-if="!cruising">
