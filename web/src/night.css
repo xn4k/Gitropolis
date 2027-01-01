@@ -1,0 +1,432 @@
+.nightEntry {
+  color: #d5c6ff;
+  background: linear-gradient(112deg, #302045, #17203b);
+  border: 1px solid #7356a4;
+  box-shadow: 0 0 16px #a855ee18;
+  border-radius: 9px;
+  padding: 0 13px;
+  height: 36px;
+  font-weight: 720;
+  flex: none;
+}
+.nightEntry:hover {
+  color: white;
+  border-color: #c5a1ff;
+}
+.night {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 34%, #0604164f 79%, #040414df),
+    linear-gradient(#05061ec9, transparent 23%);
+  font-family: var(--display);
+}
+.night .glass {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  cursor: default;
+}
+.night button {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: #d9e3f7;
+}
+.night button:hover {
+  background: #ffffff17;
+  color: #fff;
+}
+.night button:active {
+  transform: scale(0.97);
+}
+.night button[aria-pressed='true'] {
+  color: #71ffe0;
+  background: #53f9de19;
+}
+.night button svg,
+.station svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+.night .shade {
+  background: linear-gradient(110deg, #090e1cf2, #111626df);
+  border: 1px solid #8da1c14d;
+  box-shadow:
+    0 8px 26px #02041566,
+    inset 0 1px #ffffff12;
+  backdrop-filter: blur(16px);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  gap: 4px;
+}
+.night .topdrive {
+  position: absolute;
+  top: 3.3vh;
+  left: 2.5vw;
+  right: 2.5vw;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.night .tripname {
+  padding-right: 21px;
+  min-width: 0;
+  gap: 10px;
+}
+.tripname div {
+  min-width: 0;
+}
+.tripname strong,
+.song b,
+.way strong,
+.gpsname {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tripname small,
+.station {
+  color: #67f8d4;
+  letter-spacing: 1.7px;
+  font: 500 10px var(--mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tripname strong {
+  font-size: 15px;
+  margin-top: 1px;
+}
+.pilot {
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  padding-inline: 12px !important;
+}
+.night .manual,
+.night .paused {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.night .manual b {
+  font: 500 12px var(--mono);
+  white-space: nowrap;
+  min-width: 54px;
+}
+.night .paused {
+  top: 45%;
+  padding: 8px 16px;
+}
+.night .restore {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  opacity: 0.13;
+  justify-content: center;
+}
+.night .restore:hover {
+  opacity: 1;
+}
+.clean .topdrive,
+.clean .manual,
+.clean .paused {
+  display: none;
+}
+.gps,
+.stereo {
+  position: absolute;
+  bottom: 2.3vh;
+  color: #dbe6ff;
+  border-radius: 1.4vw;
+  border: 4px solid #080b14;
+  background: linear-gradient(133deg, #151d32, #070d1d);
+  box-shadow:
+    0 1px 2px #8095c4,
+    0 0 0 3px #344258,
+    0 0 0 8px #111424,
+    0 1px 0 9px #080711,
+    0 10px 24px #020314bd,
+    inset 0 1px 2px #92d3ff44;
+  overflow: hidden;
+}
+.gps {
+  left: 4.2%;
+  width: 16.5%;
+  height: 21%;
+  transform: perspective(680px) rotateY(9deg) skewX(4deg);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 4px;
+  padding: 9px 14px;
+}
+.way,
+.station,
+.level,
+.song {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.way {
+  color: #63fee6;
+  font-size: clamp(12px, 1vw, 18px);
+}
+.way svg {
+  width: 17px;
+  height: 17px;
+}
+.gpsname {
+  font: 400 clamp(10px, 0.8vw, 15px) var(--mono);
+  color: #bfcef1;
+  text-align: center;
+}
+.navmap {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 7px #36f8f54d);
+}
+.stereo {
+  right: 6.7%;
+  width: 26.3%;
+  bottom: 3.4%;
+  height: 20%;
+  transform: perspective(760px) rotateY(-7deg) skewX(-4deg);
+  padding: 1.2vh 1.35vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 0.45vh;
+}
+.station {
+  font-size: clamp(10px, 0.82vw, 15px);
+  letter-spacing: 1.8px;
+  color: #bdacff;
+}
+.station span {
+  margin-left: auto;
+  color: #7f8eab;
+  letter-spacing: 0.4px;
+  text-transform: none;
+  font: 400 clamp(10px, 0.75vw, 14px) var(--mono);
+}
+.song > div {
+  flex: 1;
+  min-width: 0;
+}
+.song b {
+  font-size: clamp(13px, 1.3vw, 23px);
+  font-weight: 550;
+  letter-spacing: -0.3px;
+}
+.song button:first-child {
+  color: #77fce1;
+  border-radius: 50%;
+  background: #48f6d61c;
+  border: 1px solid #56fbd855;
+}
+.elapsed {
+  height: 3px;
+  margin-top: 7px;
+  background: #28324b;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.elapsed i {
+  display: block;
+  height: 100%;
+  background: #64fcdc;
+  box-shadow: 0 0 10px #50eef6;
+}
+.level svg {
+  color: #93a4c5;
+  width: 15px;
+  height: 15px;
+}
+.level input {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  accent-color: #6bfada;
+  height: 4px;
+}
+@media (max-width: 1100px) {
+  header .branch {
+    display: none;
+  }
+  .stereo {
+    width: 29%;
+    right: 4%;
+  }
+}
+@media (max-width: 899px) {
+  .nightEntry span {
+    display: none;
+  }
+  .nightEntry {
+    width: 34px;
+    padding: 0;
+  }
+  .gps {
+    padding: 9px;
+    left: 2%;
+  }
+  .night .controls {
+    gap: 0;
+  }
+  .night .shade {
+    padding: 4px;
+  }
+  .night .manual {
+    top: 15%;
+  }
+}
+@media (max-aspect-ratio: 6/5) {
+  .gps {
+    display: none;
+  }
+  .night .stereo {
+    bottom: 2.8%;
+    width: 31%;
+    right: 2.8%;
+    height: 16%;
+    transform: none;
+  }
+  .station span {
+    display: none;
+  }
+  .night .controls {
+    gap: 0;
+  }
+  .night .song {
+    gap: 4px;
+  }
+}
+@media (max-width: 680px) {
+  .night .topdrive {
+    left: 10px;
+    right: 10px;
+    top: 14px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .night .topdrive .controls {
+    align-self: flex-end;
+  }
+  .tripname {
+    max-width: 95vw;
+  }
+  .night .manual {
+    top: 132px;
+  }
+  .night .manual button {
+    padding: 4px;
+    min-width: 31px;
+  }
+  .night .expandDrive {
+    display: none;
+  }
+  .night .manual b {
+    min-width: 42px;
+  }
+  .night .shade {
+    border-radius: 12px;
+  }
+  .night .tripname {
+    padding-right: 14px;
+  }
+  .night .tripname small {
+    font-size: 9px;
+  }
+  .night .tripname strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .night .stereo {
+    right: 5%;
+    width: 90%;
+    height: 11%;
+    bottom: 1.2%;
+    padding: 5px 13px;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px #4d5974;
+  }
+  .night .station {
+    font-size: 9px;
+  }
+  .night .station svg {
+    height: 13px;
+  }
+  .night .station span {
+    display: inline;
+  }
+  .night .song button {
+    min-width: 28px;
+    height: 28px;
+  }
+  .night .song button svg {
+    width: 14px;
+    height: 14px;
+  }
+  .night .elapsed {
+    margin-top: 3px;
+  }
+  .night .level svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+@media (max-height: 550px) {
+  .night .stereo {
+    height: 23%;
+    bottom: 1.6%;
+    padding: 2px 6px;
+  }
+  .night .song button {
+    height: 26px;
+    min-width: 25px;
+    padding: 2px;
+  }
+  .night .level,
+  .night .station span,
+  .night .expandDrive {
+    display: none;
+  }
+  .night .topdrive {
+    flex-direction: row;
+    top: 7px;
+  }
+  .night .pilot span {
+    display: none;
+  }
+  .night .manual {
+    top: 60px;
+  }
+  .night .gpsname {
+    display: none;
+  }
+  .night .gps {
+    height: 23%;
+    bottom: 1%;
+    padding: 4px 8px;
+  }
+}
+@media (max-width: 420px) {
+  header .repo {
+    max-width: 23vw;
+  }
+  .nightEntry {
+    height: 31px;
+    width: 31px;
+  }
+}
