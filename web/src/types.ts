@@ -1,5 +1,6 @@
 import type { Options, DriveInfo, Direction } from './route'
 export interface City {
+  local?: { folder: string; hierarchical: boolean; open(folder: string): City }
   github?: { folder: string; root: string; hierarchical: boolean }
   name: string
   branch: string

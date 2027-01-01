@@ -107,9 +107,62 @@ function showEntries(city: City, folder: string, entries: Entry[], hierarchical:
   }))
   return {
     ...city,
-    github: { folder, root: city.github!.root, hierarchical },
+    ...(city.local
+      ? { local: { ...city.local, folder, hierarchical } }
+      : { github: { folder, root: city.github!.root, hierarchical } }),
     commits: [{ ...city.commits[0], files }],
   }
+}
+
+export async function importLocal(files: File[], zip: boolean, signal: AbortSignal): Promise<City> {
+  const entries: Entry[] = []
+  let count = 0
+  let length = 0
+  function add(path: string, size: number) {
+    length += path.length
+    if (++count > 200000 || length > 16000000) throw new Error('Bitte wähle einen kleineren Projektordner.')
+    if (path.length > 4096 || /[\\\x00-\x1f]/.test(path) || /(^|\/)(\.{0,2}|\.git|node_modules|vendor|dist|__MACOSX)(\/|$)/i.test(path)) return
+    entries.push({ path, size, type: 'blob', sha: '' })
+  }
+  if (zip) {
+    const { ZipReader, BlobReader } = await import('@zip.js/zip.js')
+    const reader = new ZipReader(new BlobReader(files[0]))
+    try {
+      for await (const item of reader.getEntriesGenerator({ signal })) {
+        signal.throwIfAborted()
+        if (!item.directory) add(item.filename.replace(/^\.\//, ''), item.uncompressedSize)
+      }
+    } catch {
+      throw new Error('ZIP konnte nicht gelesen werden. Prüfe das Archiv oder wähle einen kleineren Ordner.')
+    } finally {
+      await reader.close()
+    }
+  } else {
+    for (const file of files) add(file.webkitRelativePath, file.size)
+  }
+  if (!entries.length) throw new Error('Keine darstellbaren Dateien gefunden.')
+  const root = entries[0].path.split('/')[0]
+  const strip = entries.every(e => e.path.startsWith(root + '/'))
+  if (strip) for (const e of entries) e.path = e.path.slice(root.length + 1)
+  const hierarchical = entries.length > maxBuildings
+  const base: City = {
+    name: strip ? root : files[0].name.replace(/\.zip$/i, '') || 'Projekt',
+    branch: 'Privat', total: 1, local: { folder: '', hierarchical, open },
+    commits: [{ hash: 'lokal', date: new Date().toISOString(), subject: 'Lokaler Stand', author: 'Privat', added: 0, removed: 0, files: [] }],
+  }
+  function open(folder: string): City {
+    if (!hierarchical) return showEntries(base, '', entries, false)
+    const prefix = folder ? folder + '/' : ''
+    const children = new Map<string, Entry>()
+    for (const entry of entries) {
+      if (!entry.path.startsWith(prefix)) continue
+      const relative = entry.path.slice(prefix.length)
+      const path = relative.split('/', 1)[0]
+      if (!children.has(path)) children.set(path, path === relative ? { ...entry, path } : { path, type: 'tree', sha: 'local' })
+    }
+    return showEntries(base, folder, [...children.values()], true)
+  }
+  return open('')
 }
 
 export async function openGitHubDistrict(

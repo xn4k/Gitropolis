@@ -43,7 +43,7 @@ import { base, clamp, colorFor, heat, language, legend, plan, tone } from './lay
 import { scene } from './scene'
 import { fallback } from './fallback'
 import NightDrive from './NightDrive.vue'
-import { importGitHub, openGitHubDistrict } from './github'
+import { importGitHub, importLocal, openGitHubDistrict } from './github'
 const cruising = ref(false)
 const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true'
 const githubFolder = ref('')
@@ -51,14 +51,36 @@ const districtPending = ref(false)
 const districtError = ref('')
 let districtRequest: AbortController | undefined
 const shareUrl = computed(() => {
-  if (!snapshot.value || !city.value) return ''
+  if (!publicDemo || !city.value?.github || city.value.local) return ''
   const url = new URL('/', window.location.origin)
   url.searchParams.set('repo', city.value.name)
   if (city.value.github?.folder) url.searchParams.set('folder', city.value.github.folder)
   return url.href
 })
-const snapshot = computed(() => publicDemo && !!city.value?.github)
-const districtFolder = computed(() => city.value?.github?.folder || '')
+const snapshot = computed(() => publicDemo && !!(city.value?.github || city.value?.local))
+const districtFolder = computed(() => city.value?.local?.folder || city.value?.github?.folder || '')
+const folderInput = ref<HTMLInputElement>()
+const zipInput = ref<HTMLInputElement>()
+async function loadLocal(event: Event, zip: boolean) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length || busy.value) return
+  const ctrl = (controller = new AbortController())
+  error.value = ''
+  busy.value = 'Lokale Stadt wird gebaut …'
+  try {
+    const result = await importLocal(files, zip, ctrl.signal)
+    if (ctrl.signal.aborted) return
+    window.history.replaceState(null, '', location.pathname)
+    use(result)
+    nightDrive()
+  } catch (e) {
+    if (!ctrl.signal.aborted) error.value = (e as Error).message
+  } finally {
+    if (controller === ctrl) busy.value = ''
+  }
+}
 function cancelDistrict() {
   districtRequest?.abort()
   districtPending.value = false
@@ -66,13 +88,13 @@ function cancelDistrict() {
 }
 async function enterDistrict(path: string, sha?: string) {
   const active = city.value
-  if (!active?.github || districtPending.value) return
+  if (!active || (!active.github && !active.local) || districtPending.value) return
   const request = (districtRequest = new AbortController())
   districtPending.value = true
   districtError.value = ''
   try {
-    const result = await openGitHubDistrict(active, path, request.signal, sha)
-    if (!request.signal.aborted) use(result, active.name)
+    const result = active.local ? active.local.open(path) : await openGitHubDistrict(active, path, request.signal, sha)
+    if (!request.signal.aborted) use(result, active.local ? '' : active.name)
   } catch (e) {
     if (!request.signal.aborted)
       districtError.value = e instanceof TypeError ? 'Keine Verbindung zur GitHub-API.' : (e as Error).message
@@ -362,7 +384,7 @@ async function show(kind: typeof modal.value) {
   activeIndex.value = 0
   if (kind === 'repo') {
     repo.value = savedRepo.value
-    githubFolder.value = districtFolder.value
+    githubFolder.value = city.value?.github?.folder || ''
   }
   await nextTick()
   inputBox.value?.focus()
@@ -922,10 +944,15 @@ onBeforeUnmount(() => {
         <template v-if="modal === 'repo'">
           <div class="emblem"><FolderGit2 /></div>
           <h1>Repository öffnen</h1>
-          <p v-if="publicDemo">
-            Baue eine Stadt aus dem aktuellen Stand eines öffentlichen GitHub-Repos. Die Gebäudehöhe richtet
-            sich nach der Dateigröße.
-          </p>
+          <template v-if="publicDemo">
+            <p>Privat starten · Nur im Browser, ohne Upload oder Teilen. Die Gebäudehöhe folgt der Dateigröße.</p>
+            <div style="display:flex; gap:10px; margin-bottom:20px">
+              <button class="secondary" :disabled="!!busy" @click="folderInput?.click()"><FolderOpen :size="16"/>Ordner wählen</button>
+              <button class="secondary" :disabled="!!busy" @click="zipInput?.click()"><FileCode2 :size="16"/>ZIP öffnen</button>
+            </div>
+            <input hidden ref="folderInput" type="file" webkitdirectory multiple @change="loadLocal($event, false)" />
+            <input hidden ref="zipInput" type="file" accept=".zip,application/zip" @change="loadLocal($event, true)" />
+          </template>
           <p v-else>Wähle ein lokales Git-Projekt oder gib ein öffentliches GitHub-Repository an.</p>
           <form @submit.prevent="analyze()">
             <label for="address">{{
@@ -1034,7 +1061,7 @@ onBeforeUnmount(() => {
             <b>Rundgang</b> startet mit G oder dem Fußspuren-Symbol. Gehe mit WASD oder den Pfeiltasten im
             Bild, ziehe zum Umsehen und drücke Esc zum Verlassen.
           </p>
-          <p v-if="city?.github?.hierarchical">
+          <p v-if="city?.github?.hierarchical || city?.local?.hierarchical">
             <b>Viertel</b> stehen für Ordner. Wähle ein Viertel in der Stadt aus und öffne es im
             Detailfenster, oder doppelklicke darauf. Die Schaltfläche oben führt eine Ebene zurück.
           </p>

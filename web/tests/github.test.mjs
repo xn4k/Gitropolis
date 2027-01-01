@@ -84,3 +84,36 @@ test('large repositories load one level at a time and reuse Git tree IDs', async
   assert.equal(calls.length, 4)
   assert.ok(calls.every((url) => !url.includes('recursive')))
 })
+
+test('private folder stays local through district navigation', async () => {
+  const { importLocal } = await import('../src/github.ts')
+  const files = Array.from({length: 2501}, (_, i) => ({
+    webkitRelativePath: 'secret/src/' + (i % 2) + '/' + i + '.ts', size: 23,
+  }))
+  files.push({webkitRelativePath: 'secret/.git/config', size: 10})
+  const city = await importLocal(files, false, new AbortController().signal)
+  assert.equal(city.github, undefined)
+  assert.equal(city.commits[0].files.length, 1)
+  const nested = city.local.open('src/1')
+  assert.equal(nested.github, undefined)
+  assert.equal(nested.commits[0].files.length, 1250)
+  assert.equal(nested.local.open('').commits[0].files[0].path, 'src')
+})
+
+test('ZIP skips dependencies and rejects unsafe archives', async () => {
+  const { importLocal } = await import('../src/github.ts')
+  const { ZipWriter, BlobWriter, TextReader } = await import('@zip.js/zip.js')
+  const zip = new ZipWriter(new BlobWriter(), {useWebWorkers:false,level:0})
+  for (const path of ['private/node_modules/x','private/app.js']) {
+    await zip.add(path,new TextReader('hello'))
+  }
+  const signal = new AbortController().signal
+  const city = await importLocal([await zip.close()], true, signal)
+  assert.equal(city.github, undefined)
+  assert.equal(city.name, 'private')
+  assert.deepEqual(city.commits[0].files.map(f=>[f.path,f.bytes]),[['app.js',5]])
+  await assert.rejects(importLocal([new Blob(['broken'])], true, signal), /ZIP/)
+  const unsafe = new ZipWriter(new BlobWriter(), {useWebWorkers:false,level:0})
+  await unsafe.add('../oops',new TextReader('hello'))
+  await assert.rejects(importLocal([await unsafe.close()], true, signal), /ZIP/)
+})

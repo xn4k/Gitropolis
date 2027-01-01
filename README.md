@@ -10,6 +10,12 @@
 
 Jede Textdatei wird zum Gebäude. Ein Zeitregler zeigt, wie die Stadt über die Git-Historie wächst. Die mitgelieferte WeatherApp-Stadt enthält 13 Stände mit zuletzt 140 Gebäuden und 15.136 Zeilen.
 
+## Private Projekte im Browser
+
+Wähle in der [Live-Demo](https://gitropolis-xn4k.web.app/) unter **Repo öffnen** einen lokalen Projektordner oder eine ZIP-Datei. Gitropolis verwendet nur Dateipfade und Größen, entpackt keine Dateien und lädt keine Projektdaten hoch. Auch wenn der Browser bei der Ordnerauswahl von „Hochladen“ spricht, bleibt das Projekt im Browser. Für lokale Städte gibt es keinen Teilen-Link. Mit WebGL 2 startet die Nachtfahrt automatisch.
+
+Die Stadt zeigt den ausgewählten Stand ohne Git-Historie. Über 2.500 Dateien wechselt sie zur Viertelansicht. Bei mehr als 2.500 direkten Einträgen pro Viertel oder über 200.000 Dateien im Projekt wähle einen kleineren Ordner.
+
 ## Start unter Windows
 
 In der Live-Demo kannst du über **Repo öffnen** ein öffentliches GitHub-Repository eingeben. Die Stadt verwendet den aktuellen Stand des Standardbranches. Bei großen Repos stehen die Hauptordner als Viertel in der Stadt. Öffne ein Viertel per Doppelklick oder über das Detailfenster, um seine Unterordner und Dateien nachzuladen. Die Schaltfläche im Kopfbereich führt eine Ebene zurück. Mit WebGL 2 startet nach dem Import direkt Night Drive. Der Browser begrenzt die Demo auf 40 GitHub-Anfragen pro gleitender Stunde und hält geladene Verzeichnisse im Arbeitsspeicher vor.
