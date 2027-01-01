@@ -18,7 +18,7 @@ Die Stadt zeigt den ausgewählten Stand ohne Git-Historie. Über 2.500 Dateien w
 
 ### Private GitHub-Repositories
 
-Installiere [Gitropolis by xn4k](https://github.com/apps/gitropolis-by-xn4k/installations/new) für die gewünschten Repos. Öffne anschließend **Repo öffnen → Sign in with GitHub** und wähle ein freigegebenes privates Repository. Ordner erscheinen als Viertel. Beim Öffnen lädt Gitropolis die nächste Ebene direkt von GitHub.
+Installiere [Gitropolis by xn4k](https://github.com/apps/gitropolis-by-xn4k/installations/new) für die gewünschten Repos. Öffne anschließend **Repo öffnen → Sign in with GitHub** und wähle ein freigegebenes privates Repository. Night Drive verbindet alle Viertel in einer Stadt. Gitropolis lädt die Dateistruktur mit einer einzigen GitHub-Anfrage und gruppiert die Gebäude nach Hauptordner. Über 2.500 sichtbare Dateien fasst die App größere Unterordner zu öffnungsfähigen Vierteln zusammen. Kürzt GitHub die Dateiliste, lädt die App stattdessen die oberste Ebene und öffnet Ordner auf Wunsch.
 
 Für den Zugriff installierst du die App mit **Only select repositories**. Gitropolis akzeptiert nur Installationen mit lesendem Zugriff auf Contents und Metadata. GitHub erlaubt damit auch das Lesen von Dateiinhalten. Die Stadt verwendet nur Verzeichniseinträge und Größen. Firebase verarbeitet die Anmeldung und erstellt ein Benutzerkonto. Der GitHub-Zugriffstoken bleibt im Arbeitsspeicher der Seite. Private Städte haben keinen Teilen-Link. Abmelden löscht den lokalen Zugriff. Die Installation kannst du in den [GitHub-Einstellungen](https://github.com/settings/installations) entfernen.
 

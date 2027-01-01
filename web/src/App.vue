@@ -1114,7 +1114,7 @@ onBeforeUnmount(() => {
             <b>Rundgang</b> startet mit G oder dem Fußspuren-Symbol. Gehe mit WASD oder den Pfeiltasten im
             Bild, ziehe zum Umsehen und drücke Esc zum Verlassen.
           </p>
-          <p v-if="city?.github?.hierarchical || city?.local?.hierarchical || city?.privateRepo">
+          <p v-if="city?.github?.hierarchical || city?.local?.hierarchical || city?.privateRepo?.hierarchical">
             <b>Viertel</b> stehen für Ordner. Wähle ein Viertel in der Stadt aus und öffne es im
             Detailfenster, oder doppelklicke darauf. Die Schaltfläche oben führt eine Ebene zurück.
           </p>

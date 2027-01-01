@@ -127,18 +127,25 @@ test('private session restricts grants, isolates metadata and forgets access on 
   const grant = {id:1,app_slug:'city',repository_selection:'selected',permissions:{contents:'read',metadata:'read'}}
   const repo = {id:5,private:true,full_name:'owner/hidden',default_branch:'main'}
   const calls = []
+  let recursiveTree = {tree:[
+    {type:'tree',sha:'xyz',path:'src'},
+    {type:'blob',size:45,path:'src/lib/example.js'},
+    {type:'blob',size:12,path:'docs/readme.md'},
+    {type:'blob',size:1,path:'vendor/lib.js'},
+  ]}
   globalThis.fetch = async (url, opts) => {
     assert.equal(opts.headers.Authorization,'Bearer mock')
     assert.equal(opts.cache,'no-store')
     assert.equal(opts.redirect,'error')
     assert.equal(opts.method ?? 'GET','GET')
-    const path = new URL(url).pathname
+    const path = new URL(url).pathname + new URL(url).search.replace('?per_page=100&page=1','')
     calls.push(path)
     const data = {
       '/user/installations': {installations:[grant,{...grant,id:2,repository_selection:'all'},
         {...grant,id:3,permissions:{contents:'write'}},{...grant,id:4,app_slug:'other'}]},
       '/user/installations/1/repositories': {repositories:[repo,{...repo,id:6,private:false}]},
       '/repos/owner/hidden/git/trees/main':{tree:[{type:'tree',sha:'xyz',path:'src'}]},
+      '/repos/owner/hidden/git/trees/main?recursive=1':recursiveTree,
       '/repos/owner/hidden/git/trees/xyz':{tree:[{type:'blob',size:45,path:'example.js'}]},
     }[path]
     assert.ok(data)
@@ -151,9 +158,20 @@ test('private session restricts grants, isolates metadata and forgets access on 
   const city = await session.open(5,'',signal)
   assert.equal(city.github,undefined)
   assert.ok(city.privateRepo)
+  assert.deepEqual(city.commits[0].files.map(f=>f.path),['src/lib/example.js','docs/readme.md'])
+  assert.equal(city.privateRepo.hierarchical,false)
+  assert.equal(calls.length,3)
+  recursiveTree = {tree:[{type:'tree',path:'src',sha:'xyz'}, {type:'blob',path:'README',size:9},
+    ...Array.from({length:2501},(_,i)=>({type:'blob',path:'src/'+i,size:1}))]}
+  const compact = await session.open(5,'',signal)
+  assert.deepEqual(compact.commits[0].files.map(f=>f.path),['src','README'])
+  assert.equal(compact.privateRepo.hierarchical,true)
+  recursiveTree = {truncated:true,tree:[{type:'blob',path:'partial',size:12}]}
+  const fallback = await session.open(5,'',signal)
+  assert.equal(fallback.commits[0].files[0].path,'src')
   assert.equal((await session.open(5,'src',signal)).commits[0].files[0].path,'src/example.js')
   session.logout()
   await assert.rejects(session.open(5,'',signal))
-  assert.equal(calls.length,4)
+  assert.equal(calls.length,7)
   assert.doesNotMatch(JSON.stringify([...stored]),/mock|hidden|example/)
 })

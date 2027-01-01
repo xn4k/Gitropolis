@@ -258,6 +258,30 @@ type Installation = {
 }
 type PrivateRepo = { id: number; full_name: string; private: boolean; default_branch: string }
 
+// Expand breadth-first so even a large subtree cannot displace another district.
+function privateSkyline(entries: Entry[]) {
+  const files = entries.filter(e => e.type === 'blob')
+  if (files.length <= maxBuildings) return files
+  const children = new Map<string, Entry[]>()
+  for (const entry of entries) {
+    const parent = entry.path.substring(0, entry.path.lastIndexOf('/'))
+    if (!children.has(parent)) children.set(parent, [])
+    children.get(parent)!.push(entry)
+  }
+  const queue = [...(children.get('') ?? [])]
+  const visible: Entry[] = []
+  for (let i = 0; i < queue.length; i++) {
+    const entry = queue[i]
+    const nested = children.get(entry.path)
+    if (nested && visible.length + queue.length - i - 1 + nested.length <= maxBuildings) {
+      queue.push(...nested)
+    } else {
+      visible.push(entry)
+    }
+  }
+  return visible
+}
+
 export function privateSession(token: string, slug: string) {
   if (!token || !slug) throw new Error('GitHub-Anmeldung fehlt.')
   const allowed = new Map<number, PrivateRepo>()
@@ -291,17 +315,27 @@ export function privateSession(token: string, slug: string) {
     const repo = allowed.get(id)
     if (!token || !repo || (folder && (current !== repo || !trees.has(folder)))) throw new Error('Keine Freigabe.')
     const ref = folder ? trees.get(folder)! : repo.default_branch
-    const tree = await api<Tree>('repos/' + repo.full_name + '/git/trees/' + encodeURIComponent(ref), signal, token)
+    const path = 'repos/' + repo.full_name + '/git/trees/' + encodeURIComponent(ref)
+    let tree = await api<Tree>(path + (folder ? '' : '?recursive=1'), signal, token)
+    const complete = !folder && !tree.truncated
+    if (!folder && tree.truncated) {
+      signal.throwIfAborted()
+      if (!token || allowed.get(id) !== repo) throw new Error('Keine Freigabe.')
+      tree = await api<Tree>(path, signal, token)
+    }
     signal.throwIfAborted()
     if (!token || allowed.get(id) !== repo || tree.truncated) throw new Error('Viertel nicht verfügbar.')
-    const entries = visibleEntries(tree, true)
+    const all = visibleEntries(tree, true)
+    const entries = complete ? privateSkyline(all) : all
     const city = showEntries({
       privateRepo: { folder, hierarchical: true }, name: repo.full_name, branch: repo.default_branch, total: 1,
       commits: [{ hash: 'privat', date: new Date().toISOString(), subject: 'Privater Stand', author: 'GitHub', added: 0, removed: 0, files: [] }],
-    }, folder, entries, true)
+    }, folder, entries, entries.some(e => e.type === 'tree'))
     if (!folder) trees.clear()
     current = repo
-    for (const f of city.commits[0].files) if (f.treeSha) trees.set(f.path, f.treeSha)
+    for (const e of all) {
+      if (e.type === 'tree') trees.set(folder ? folder + '/' + e.path : e.path, e.sha)
+    }
     return city
   }
   return { list, open, logout() { token = ''; current = undefined; allowed.clear(); trees.clear() } }
