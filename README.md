@@ -1,5 +1,7 @@
 # Gitropolis
 
+[Live-Demo](https://gitropolis-xn4k.web.app/) · [Windows-Download](https://github.com/xn4k/Gitropolis/releases/download/v0.1.0/Gitropolis.exe)
+
 Jede Textdatei wird zum Gebäude. Ein Zeitregler zeigt, wie die Stadt über die Git-Historie wächst. Die mitgelieferte WeatherApp-Stadt enthält 13 Stände mit zuletzt 140 Gebäuden und 15.136 Zeilen.
 
 ## Start unter Windows
