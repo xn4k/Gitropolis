@@ -43,7 +43,12 @@ import { base, clamp, colorFor, heat, language, legend, plan, tone } from './lay
 import { scene } from './scene'
 import { fallback } from './fallback'
 import NightDrive from './NightDrive.vue'
+import { importGitHub } from './github'
 const cruising = ref(false)
+const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true'
+const githubFolder = ref('')
+const snapshot = computed(() => publicDemo && city.value?.commits[0]?.files[0]?.bytes != null)
+const windowsDownload = 'https://github.com/xn4k/Gitropolis/releases/download/v0.1.0/Gitropolis.exe'
 function nightDrive() {
   if (!view?.night || !city.value || cruising.value) return
   pause()
@@ -345,14 +350,21 @@ async function analyze(picker = false) {
       repo.value = result.repo
     }
     if (!repo.value.trim()) return
-    busy.value = 'Git-Historie wird gelesen …'
-    const result = await request('analyze', { repo: repo.value.trim() }, ctrl.signal)
-    if (!ctrl.signal.aborted) use(result, repo.value.trim())
+    busy.value = publicDemo ? 'GitHub-Repository wird geladen …' : 'Git-Historie wird gelesen …'
+    const result = publicDemo
+      ? await importGitHub(repo.value, githubFolder.value, ctrl.signal)
+      : await request('analyze', { repo: repo.value.trim() }, ctrl.signal)
+    if (!ctrl.signal.aborted) {
+      use(result, repo.value.trim())
+      if (publicDemo) nightDrive()
+    }
   } catch (e) {
     if (!ctrl.signal.aborted)
       error.value =
         e instanceof TypeError
-          ? 'Keine Verbindung zur Gitropolis-App. Bitte starte sie erneut.'
+          ? publicDemo
+            ? 'Keine Verbindung zur GitHub-API. Prüfe die Adresse und Internetverbindung.'
+            : 'Keine Verbindung zur Gitropolis-App. Bitte starte sie erneut.'
           : (e as Error).message
   } finally {
     if (controller === ctrl) busy.value = ''
@@ -479,7 +491,7 @@ onBeforeUnmount(() => {
       <button class="repo" @click="show('repo')" title="Repository wechseln">
         <component :is="source === 'github' ? Github : FolderGit2" :size="18" />
         <b>{{ city?.name || 'Repository' }}</b
-        ><ChevronDown :size="15" />
+        ><ChevronDown v-if="!publicDemo" :size="15" />
       </button>
       <span v-if="city" class="branch" :title="city.branch"
         ><GitBranch :size="13" /><span>{{ city.branch }}</span></span
@@ -503,6 +515,13 @@ onBeforeUnmount(() => {
       <button class="icon wide fullscreen" title="Vollbild" aria-label="Vollbild" @click="toggleFull">
         <component :is="full ? Minimize : Maximize" :size="18" />
       </button>
+      <a
+        v-if="publicDemo"
+        class="open downloadDemo"
+        :href="windowsDownload"
+        aria-label="Gitropolis.exe herunterladen"
+        >Windows-EXE</a
+      >
       <button class="open" aria-label="Repo öffnen" @click="show('repo')">
         <Plus :size="17" /><span>Repo öffnen</span>
       </button>
@@ -523,7 +542,7 @@ onBeforeUnmount(() => {
           ><span class="mini"
             ><span
               ><b>{{ files.length }}</b> Häuser</span
-            ><span
+            ><span v-if="!snapshot"
               ><b>{{ displayNumber(lines) }}</b> Zeilen</span
             ><span
               ><b>{{ idx + 1 }}</b> Commits</span
@@ -536,6 +555,7 @@ onBeforeUnmount(() => {
           </div>
           <div
             class="metric"
+            v-if="!snapshot"
             title="Alle Zeilen der ausgewerteten Textdateien, einschließlich Doku und Leerzeilen"
           >
             <CodeXml :size="16" />Zeilen<b>{{ displayNumber(lines) }}</b>
@@ -584,7 +604,7 @@ onBeforeUnmount(() => {
 
       <nav class="modes panel" aria-label="Farbschema">
         <button
-          v-for="m in modes"
+          v-for="m in snapshot ? modes.slice(0, 1) : modes"
           :key="m.value"
           :aria-pressed="mode === m.value"
           @click="changeMode(m.value)"
@@ -693,39 +713,47 @@ onBeforeUnmount(() => {
           ><component :is="copied ? Check : Copy" :size="14" />
         </button>
         <p v-if="selected.markers" class="flag">{{ selected.markers }} × TODO, FIXME oder HACK</p>
-        <div class="fileStats">
+        <div v-if="snapshot" class="fileStats">
           <div>
-            <b>{{ displayNumber(selected.lines) }}</b
-            >Zeilen
-          </div>
-          <div>
-            <b>{{ selected.complexity }}</b
-            >Komplexität
-          </div>
-          <div>
-            <b>{{ selected.changes }}</b
-            >Änderungen
+            <b>{{ displayNumber(selected.bytes ?? 0) }}</b
+            >Byte
           </div>
         </div>
-        <div class="section">
-          <span class="label">Zeilenverlauf</span><small>{{ idx + 1 }} / {{ size }}</small>
-        </div>
-        <div class="spark">
-          <button
-            v-for="(v, i) in timeline"
-            :key="i"
-            :title="stamp(city.commits[i].date) + ' · ' + v + ' Zeilen'"
-            @click="jump(i)"
-            :class="{ now: i === idx }"
-          >
-            <i :style="{ height: (v / maxLines) * 100 + '%' }"></i>
+        <template v-else>
+          <div class="fileStats">
+            <div>
+              <b>{{ displayNumber(selected.lines) }}</b
+              >Zeilen
+            </div>
+            <div>
+              <b>{{ selected.complexity }}</b
+              >Komplexität
+            </div>
+            <div>
+              <b>{{ selected.changes }}</b
+              >Änderungen
+            </div>
+          </div>
+          <div class="section">
+            <span class="label">Zeilenverlauf</span><small>{{ idx + 1 }} / {{ size }}</small>
+          </div>
+          <div class="spark">
+            <button
+              v-for="(v, i) in timeline"
+              :key="i"
+              :title="stamp(city.commits[i].date) + ' · ' + v + ' Zeilen'"
+              @click="jump(i)"
+              :class="{ now: i === idx }"
+            >
+              <i :style="{ height: (v / maxLines) * 100 + '%' }"></i>
+            </button>
+          </div>
+          <div class="label" v-if="changes.length">Zuletzt geändert</div>
+          <button v-for="{ c, i } in changes.slice(0, 2)" :key="c.hash" class="revision" @click="jump(i)">
+            <code>{{ c.hash.slice(0, 7) }}</code
+            ><span>{{ c.subject }}</span>
           </button>
-        </div>
-        <div class="label" v-if="changes.length">Zuletzt geändert</div>
-        <button v-for="{ c, i } in changes.slice(0, 2)" :key="c.hash" class="revision" @click="jump(i)">
-          <code>{{ c.hash.slice(0, 7) }}</code
-          ><span>{{ c.subject }}</span>
-        </button>
+        </template>
         <button class="focus" @click="pick(selected.path, true)">
           <Crosshair :size="15" />Gebäude anfliegen
         </button>
@@ -735,7 +763,8 @@ onBeforeUnmount(() => {
           ><i class="dot" :style="{ background: colorFor(tip.file, mode) }"></i
           >{{ base(tip.file.path) }}</strong
         >
-        <small
+        <small v-if="snapshot">{{ displayNumber(tip.file.bytes ?? 0) }} Byte</small>
+        <small v-else
           >{{ displayNumber(tip.file.lines) }} Zeilen · {{ tip.file.changes }}
           {{ tip.file.changes === 1 ? 'Änderung' : 'Änderungen' }}</small
         >
@@ -819,9 +848,15 @@ onBeforeUnmount(() => {
         <template v-if="modal === 'repo'">
           <div class="emblem"><FolderGit2 /></div>
           <h1>Repository öffnen</h1>
-          <p>Wähle ein lokales Git-Projekt oder gib ein öffentliches GitHub-Repository an.</p>
+          <p v-if="publicDemo">
+            Baue eine Stadt aus dem aktuellen Stand eines öffentlichen GitHub-Repos. Die Gebäudehöhe richtet
+            sich nach der Dateigröße.
+          </p>
+          <p v-else>Wähle ein lokales Git-Projekt oder gib ein öffentliches GitHub-Repository an.</p>
           <form @submit.prevent="analyze()">
-            <label for="address">GitHub-Adresse oder lokaler Pfad</label>
+            <label for="address">{{
+              publicDemo ? 'Öffentliches GitHub-Repository' : 'GitHub-Adresse oder lokaler Pfad'
+            }}</label>
             <input
               ref="inputBox"
               id="address"
@@ -831,19 +866,30 @@ onBeforeUnmount(() => {
               autocomplete="off"
               spellcheck="false"
             />
+            <template v-if="publicDemo">
+              <label for="github-folder" style="margin-top: 12px">Unterordner (optional)</label>
+              <input
+                id="github-folder"
+                v-model="githubFolder"
+                :disabled="!!busy"
+                placeholder="z. B. src/components"
+              />
+            </template>
             <p class="error" v-if="error" role="alert">{{ error }}</p>
             <button class="primary" :disabled="!!busy || !repo.trim()">
-              <LoaderCircle v-if="busy" class="spin" :size="16" />{{ busy || 'Stadt bauen'
+              <LoaderCircle v-if="busy" class="spin" :size="16" />{{
+                busy || (publicDemo && view?.night ? 'Stadt bauen und losfahren' : 'Stadt bauen')
               }}<ArrowRight v-if="!busy" :size="16" />
             </button>
           </form>
-          <button class="secondary" :disabled="!!busy" @click="analyze(true)">
+          <button v-if="!publicDemo" class="secondary" :disabled="!!busy" @click="analyze(true)">
             <FolderOpen :size="17" />Lokalen Ordner auswählen
           </button>
           <button class="demo" :disabled="!!busy" @click="loadDemo">
             <Building2 :size="17" />Beispielstadt · WeatherApp<ArrowUpRight :size="15" />
           </button>
-          <p class="privacy">
+          <p v-if="publicDemo" class="privacy">Bis zu 40 GitHub-Anfragen pro Stunde in diesem Browser.</p>
+          <p v-else class="privacy">
             Die Analyse läuft auf deinem Rechner. Für lokale Projekte ist keine Internetverbindung nötig.
           </p>
         </template>

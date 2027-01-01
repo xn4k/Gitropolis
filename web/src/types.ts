@@ -17,6 +17,7 @@ export interface Commit {
 export interface CodeFile {
   path: string
   lines: number
+  bytes?: number
   complexity: number
   changes: number
   delta: number

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test tests/layout.test.mjs tests/drive.test.mjs"
+    "test": "node --experimental-strip-types --test tests/layout.test.mjs tests/drive.test.mjs tests/github.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.5",

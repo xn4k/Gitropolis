@@ -12,6 +12,8 @@ Jede Textdatei wird zum Gebäude. Ein Zeitregler zeigt, wie die Stadt über die 
 
 ## Start unter Windows
 
+In der Live-Demo kannst du über **Repo öffnen** ein öffentliches GitHub-Repository eingeben. Die Stadt verwendet den aktuellen Stand des Standardbranches und skaliert Gebäude nach Dateigröße. Bei großen Repos kannst du einen Unterordner angeben. Mit WebGL 2 startet nach dem Import direkt Night Drive. Der Browser begrenzt die Demo auf 40 GitHub-Anfragen pro gleitender Stunde und speichert erfolgreiche Importe zehn Minuten im Arbeitsspeicher.
+
 Baue die App zuerst mit den Befehlen unter [Entwicklung](#entwicklung). Die ausführbare Datei entsteht im Projektordner.
 
 1. Starte `Gitropolis.exe` per Doppelklick. Die App öffnet den Standardbrowser. Falls sich kein Tab öffnet, verwende die Adresse aus dem Konsolenfenster.
