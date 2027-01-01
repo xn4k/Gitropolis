@@ -16,9 +16,9 @@ Wähle in der [Live-Demo](https://gitropolis-xn4k.web.app/) unter **Repo öffnen
 
 Die Stadt zeigt den ausgewählten Stand ohne Git-Historie. Über 2.500 Dateien wechselt sie zur Viertelansicht. Bei mehr als 2.500 direkten Einträgen pro Viertel oder über 200.000 Dateien im Projekt wähle einen kleineren Ordner.
 
-### Optionaler GitHub-App-Login (noch nicht freigeschaltet)
+### Private GitHub-Repositories
 
-Der Web-Build aktiviert **Sign in with GitHub** nur mit `VITE_GITHUB_APP_SLUG` und `VITE_PUBLIC_DEMO=true`. Der Slug ist der öffentliche Name aus der GitHub-App-URL. Das Client Secret gehört ausschließlich in die GitHub-Anbieterkonfiguration von Firebase Authentication. Der echte Anmeldeablauf muss nach der Einrichtung geprüft werden.
+Installiere [Gitropolis by xn4k](https://github.com/apps/gitropolis-by-xn4k/installations/new) für die gewünschten Repos. Öffne anschließend **Repo öffnen → Sign in with GitHub** und wähle ein freigegebenes privates Repository. Ordner erscheinen als Viertel. Beim Öffnen lädt Gitropolis die nächste Ebene direkt von GitHub.
 
 Für den Zugriff installierst du die App mit **Only select repositories**. Gitropolis akzeptiert nur Installationen mit lesendem Zugriff auf Contents und Metadata. GitHub erlaubt damit auch das Lesen von Dateiinhalten. Die Stadt verwendet nur Verzeichniseinträge und Größen. Firebase verarbeitet die Anmeldung und erstellt ein Benutzerkonto. Der GitHub-Zugriffstoken bleibt im Arbeitsspeicher der Seite. Private Städte haben keinen Teilen-Link. Abmelden löscht den lokalen Zugriff. Die Installation kannst du in den [GitHub-Einstellungen](https://github.com/settings/installations) entfernen.
 
@@ -109,5 +109,7 @@ go build -trimpath -ldflags "-s -w" -o Gitropolis.exe .
 ```
 
 Der Go-Server bettet `web/dist` beim Kompilieren ein. Für die Entwicklung mit Live-Reload zuerst den gebauten Server mit `-no-open -port 4178` starten. Danach in einem zweiten Fenster im Ordner `web` den Befehl `npm run dev` verwenden. Der Vite-Server erwartet `http://127.0.0.1:5173`. Der optionale GitHub-Test wird über die Umgebungsvariable `GITROPOLIS_TEST_GITHUB=1` aktiviert.
+
+Für die gehostete Demo erzeugt `npm run build:spark` im Ordner `web` den statischen Build mit GitHub-Anmeldung. Die öffentliche App-Kennung steht in `web/.env.spark`. Das Client Secret gehört ausschließlich in die Anbieterkonfiguration von Firebase Authentication.
 
 Für eine andere eingebaute Beispielstadt kannst du die JSON-Ausgabe von `Gitropolis.exe -export "C:\Projekte\MeinRepo"` als UTF-8 unter `web/public/weather.json` speichern und beide Teile neu bauen. Die Lizenztexte der verwendeten Bibliotheken und Schriften stehen in `web/public/NOTICE.txt`.

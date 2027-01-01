@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
+    "build:spark": "vue-tsc --noEmit && vite build --mode spark",
     "test": "node --experimental-strip-types --test tests/layout.test.mjs tests/drive.test.mjs tests/github.test.mjs"
   },
   "dependencies": {
